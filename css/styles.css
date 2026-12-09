@@ -960,6 +960,20 @@ code {
   gap: 20px;
 }
 
+.booking-window-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--accent-soft);
+  color: var(--primary);
+  border: 1px solid rgba(184, 147, 86, 0.35);
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 14px;
+}
+
 .calendar-widget {
   background: var(--surface-soft);
   border: 1px solid var(--border);
@@ -991,8 +1005,13 @@ code {
   place-items: center;
 }
 
-.cal-nav-btn:hover {
+.cal-nav-btn:hover:not(:disabled) {
   border-color: var(--primary);
+}
+
+.cal-nav-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
 }
 
 .calendar-weekdays {
