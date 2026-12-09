@@ -22,6 +22,8 @@ window.RayaStudio.DEFAULT_DATA = {
     depositPercent: 50,
     extraPaxFee: 15,
     includedPaxDefault: 6,
+    bookingStartMonth: "", // Optional "YYYY-MM" e.g. "2026-03" (empty = no start limit)
+    bookingEndMonth: "",   // Optional "YYYY-MM" e.g. "2026-04" (empty = no end limit)
     adminPasscode: "raya2026",
     timeSlots: [
       "09:00",

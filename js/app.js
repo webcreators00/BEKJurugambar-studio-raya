@@ -351,22 +351,44 @@ window.RayaStudio = window.RayaStudio || {};
 
   /* ==================== BOOKING FORM ENGINE ==================== */
   function findNearestAvailableDate() {
-    const today = new Date();
-    for (let i = 0; i < 60; i++) {
-      const candidate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startM = String(RS.state.settings.bookingStartMonth || "").trim();
+    const endM = String(RS.state.settings.bookingEndMonth || "").trim();
+
+    let scanStart = today;
+    if (/^\d{4}-\d{2}$/.test(startM)) {
+      const [sy, sm] = startM.split("-").map(Number);
+      const firstOfStart = new Date(sy, sm - 1, 1);
+      if (firstOfStart > scanStart) scanStart = firstOfStart;
+    }
+
+    let scanEnd = new Date(scanStart.getFullYear(), scanStart.getMonth(), scanStart.getDate() + 90);
+    if (/^\d{4}-\d{2}$/.test(endM)) {
+      const [ey, em] = endM.split("-").map(Number);
+      scanEnd = new Date(ey, em, 0); // Last day of endM
+    }
+
+    for (let i = 0; i < 400; i++) {
+      const candidate = new Date(scanStart.getFullYear(), scanStart.getMonth(), scanStart.getDate() + i);
+      if (candidate > scanEnd) break;
       const iso = RS.storage.formatDateISO(candidate);
       const status = RS.storage.getDateAvailabilityStatus(iso, bookingDraft.designId);
       if (status === "open" || status === "limited") {
         return iso;
       }
     }
-    return RS.storage.formatDateISO(today);
+    return "";
   }
 
   function updateHeroNextAvailable() {
     const el = document.getElementById("heroNextAvailable");
     if (!el) return;
     const nextDate = findNearestAvailableDate();
+    if (!nextDate) {
+      el.textContent = currentLang === "bm" ? "Tiada slot buat masa ini" : "No open slots in window";
+      return;
+    }
     const slots = RS.storage.getAvailableSlotsForDate(nextDate, "design-1").filter((s) => s.available);
     const firstSlot = slots.length ? RS.storage.formatTime12h(slots[0].slot) : "Open";
     el.textContent = `${RS.storage.formatDisplayDate(nextDate, currentLang)} • ${firstSlot}`;
@@ -439,17 +461,45 @@ window.RayaStudio = window.RayaStudio || {};
   function renderCalendar() {
     const daysGrid = document.getElementById("calendarDays");
     const monthLabel = document.getElementById("calMonthLabel");
+    const prevBtn = document.getElementById("calPrevBtn");
+    const nextBtn = document.getElementById("calNextBtn");
+    const windowBanner = document.getElementById("bookingWindowBanner");
     if (!daysGrid || !monthLabel) return;
 
+    const windowLabel = RS.storage.getBookingWindowLabel(currentLang);
+    if (windowBanner) {
+      if (windowLabel) {
+        const prefix = currentLang === "bm" ? "Tempahan dibuka:" : "Bookings open:";
+        windowBanner.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>${prefix} <strong>${escapeHtml(windowLabel)}</strong></span>`;
+        windowBanner.hidden = false;
+      } else {
+        windowBanner.hidden = true;
+      }
+    }
+
     const viewDate = new Date(calendarViewYear, calendarViewMonth, 1);
-    monthLabel.textContent = viewDate.toLocaleDateString("en-MY", {
+    const viewYm = `${calendarViewYear}-${String(calendarViewMonth + 1).padStart(2, "0")}`;
+    const now = new Date();
+    const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const startM = String(RS.state.settings.bookingStartMonth || "").trim();
+    const endM = String(RS.state.settings.bookingEndMonth || "").trim();
+
+    if (prevBtn) {
+      const minYm = startM && startM > currentYm ? startM : currentYm;
+      prevBtn.disabled = viewYm <= minYm;
+    }
+    if (nextBtn) {
+      nextBtn.disabled = Boolean(endM && viewYm >= endM);
+    }
+
+    monthLabel.textContent = viewDate.toLocaleDateString(currentLang === "bm" ? "ms-MY" : "en-MY", {
       month: "long",
       year: "numeric"
     });
 
     const firstWeekday = viewDate.getDay();
     const totalDays = new Date(calendarViewYear, calendarViewMonth + 1, 0).getDate();
-    const todayIso = RS.storage.formatDateISO(new Date());
+    const todayIso = RS.storage.formatDateISO(now);
 
     let html = "";
     for (let i = 0; i < firstWeekday; i++) {
@@ -459,7 +509,7 @@ window.RayaStudio = window.RayaStudio || {};
     for (let day = 1; day <= totalDays; day++) {
       const iso = RS.storage.formatDateISO(new Date(calendarViewYear, calendarViewMonth, day));
       const status = RS.storage.getDateAvailabilityStatus(iso, bookingDraft.designId);
-      const disabled = status === "past" || status === "blocked" || status === "full";
+      const disabled = status === "past" || status === "outside" || status === "blocked" || status === "full";
       const isSelected = bookingDraft.date === iso;
       const isToday = iso === todayIso;
 
@@ -939,6 +989,12 @@ window.RayaStudio = window.RayaStudio || {};
         errBanner.hidden = false;
         return;
       }
+      if (!RS.storage.isDateInBookingWindow(bookingDraft.date)) {
+        const win = RS.storage.getBookingWindowLabel(currentLang);
+        errBanner.textContent = `Bookings are only open for ${win}. Please pick a date within the allowed months.`;
+        errBanner.hidden = false;
+        return;
+      }
       if (!name || !phone) {
         errBanner.textContent = "Please enter your full name and WhatsApp / phone number.";
         errBanner.hidden = false;
@@ -1097,6 +1153,29 @@ window.RayaStudio = window.RayaStudio || {};
     });
   }
 
+  function snapCalendarToBookingWindow() {
+    const startM = String(RS.state.settings.bookingStartMonth || "").trim();
+    const endM = String(RS.state.settings.bookingEndMonth || "").trim();
+    const viewYm = `${calendarViewYear}-${String(calendarViewMonth + 1).padStart(2, "0")}`;
+
+    if (bookingDraft.date && /^\d{4}-\d{2}-\d{2}$/.test(bookingDraft.date)) {
+      const [y, m] = bookingDraft.date.split("-").map(Number);
+      calendarViewYear = y;
+      calendarViewMonth = m - 1;
+      return;
+    }
+
+    if (startM && viewYm < startM) {
+      const [sy, sm] = startM.split("-").map(Number);
+      calendarViewYear = sy;
+      calendarViewMonth = sm - 1;
+    } else if (endM && viewYm > endM) {
+      const [ey, em] = endM.split("-").map(Number);
+      calendarViewYear = ey;
+      calendarViewMonth = em - 1;
+    }
+  }
+
   function refreshPublicUI() {
     applyBindings();
     applyTranslations();
@@ -1104,11 +1183,10 @@ window.RayaStudio = window.RayaStudio || {};
     renderPackages();
     renderFaqs();
 
-    if (!bookingDraft.date) {
+    if (!bookingDraft.date || !RS.storage.isDateInBookingWindow(bookingDraft.date)) {
       bookingDraft.date = findNearestAvailableDate();
-      const [y, m] = bookingDraft.date.split("-").map(Number);
-      calendarViewYear = y;
-      calendarViewMonth = m - 1;
+      bookingDraft.timeSlot = "";
+      snapCalendarToBookingWindow();
     }
 
     renderBookingSelectors();
@@ -1137,9 +1215,15 @@ window.RayaStudio = window.RayaStudio || {};
     if (RS.sheets && RS.sheets.isConfigured()) {
       try {
         await RS.storage.syncFromCloud();
-        // Reset selected date if cloud data blocked the previously selected default
-        if (RS.storage.getDateAvailabilityStatus(bookingDraft.date, bookingDraft.designId) !== "open") {
+        // Reset selected date if cloud data changed the allowed booking months or blocked the default
+        if (
+          !bookingDraft.date ||
+          !RS.storage.isDateInBookingWindow(bookingDraft.date) ||
+          RS.storage.getDateAvailabilityStatus(bookingDraft.date, bookingDraft.designId) !== "open"
+        ) {
           bookingDraft.date = findNearestAvailableDate();
+          bookingDraft.timeSlot = "";
+          snapCalendarToBookingWindow();
         }
         refreshPublicUI();
       } catch (err) {

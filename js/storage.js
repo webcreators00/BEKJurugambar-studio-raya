@@ -183,6 +183,36 @@ window.RayaStudio = window.RayaStudio || {};
     return RS.state.blockedDates.includes(isoDate);
   }
 
+  function isDateInBookingWindow(isoDate) {
+    if (!isoDate || isoDate.length < 7) return false;
+    const ym = isoDate.slice(0, 7);
+    const startM = String(RS.state.settings.bookingStartMonth || "").trim();
+    const endM = String(RS.state.settings.bookingEndMonth || "").trim();
+    if (startM && ym < startM) return false;
+    if (endM && ym > endM) return false;
+    return true;
+  }
+
+  function formatMonthLabel(ym, lang) {
+    if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return "";
+    const [y, m] = ym.split("-").map(Number);
+    const dt = new Date(y, m - 1, 1);
+    const locale = lang === "bm" ? "ms-MY" : "en-MY";
+    return dt.toLocaleDateString(locale, { month: "long", year: "numeric" });
+  }
+
+  function getBookingWindowLabel(lang) {
+    const startM = String(RS.state.settings.bookingStartMonth || "").trim();
+    const endM = String(RS.state.settings.bookingEndMonth || "").trim();
+    if (!startM && !endM) return "";
+    if (startM && endM) {
+      if (startM === endM) return formatMonthLabel(startM, lang);
+      return `${formatMonthLabel(startM, lang)} – ${formatMonthLabel(endM, lang)}`;
+    }
+    if (startM) return (lang === "bm" ? "Bermula " : "From ") + formatMonthLabel(startM, lang);
+    return (lang === "bm" ? "Sehingga " : "Until ") + formatMonthLabel(endM, lang);
+  }
+
   function isSlotTaken(isoDate, timeSlot, designId, excludeBookingId) {
     if (!isoDate || !timeSlot) return false;
 
@@ -256,7 +286,7 @@ window.RayaStudio = window.RayaStudio || {};
   }
 
   function getAvailableSlotsForDate(isoDate, designId, excludeBookingId) {
-    if (isDateBlocked(isoDate)) return [];
+    if (!isDateInBookingWindow(isoDate) || isDateBlocked(isoDate)) return [];
     const now = new Date();
     const todayIso = formatDateISO(now);
     const currentMinutes = now.getHours() * 60 + now.getMinutes();
@@ -277,6 +307,7 @@ window.RayaStudio = window.RayaStudio || {};
   function getDateAvailabilityStatus(isoDate, designId) {
     const todayIso = formatDateISO(new Date());
     if (isoDate < todayIso) return "past";
+    if (!isDateInBookingWindow(isoDate)) return "outside";
     if (isDateBlocked(isoDate)) return "blocked";
     const slots = getAvailableSlotsForDate(isoDate, designId);
     const openCount = slots.filter((s) => s.available).length;
@@ -472,6 +503,9 @@ window.RayaStudio = window.RayaStudio || {};
     getPackageById,
     calculatePricing,
     isDateBlocked,
+    isDateInBookingWindow,
+    formatMonthLabel,
+    getBookingWindowLabel,
     isSlotTaken,
     getAvailableSlotsForDate,
     getDateAvailabilityStatus,

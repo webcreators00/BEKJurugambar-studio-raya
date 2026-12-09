@@ -576,8 +576,39 @@ window.RayaStudio = window.RayaStudio || {};
     const esc = RS.ui.escapeHtml;
     const blocked = [...RS.state.blockedDates].sort();
     const slots = RS.state.settings.timeSlots;
+    const startMonth = RS.state.settings.bookingStartMonth || "";
+    const endMonth = RS.state.settings.bookingEndMonth || "";
+    const activeWindow = RS.storage.getBookingWindowLabel("en");
 
     return `
+      <form class="admin-card" id="adminBookingWindowForm">
+        <div class="admin-card-header">
+          <h3>Allowed Booking Months (From – To)</h3>
+          <span class="status-badge ${activeWindow ? "status-Confirmed" : "status-Pending"}">${activeWindow ? esc(activeWindow) : "All Upcoming Months Open"}</span>
+        </div>
+        <p style="font-size:13.5px; color:var(--ink-secondary); margin-top:0;">
+          Restrict customers so they can only book within specific months (for example, <strong>March 2026 to April 2026</strong>). Leave both blank to allow any upcoming month.
+        </p>
+        <div class="form-grid-2" style="max-width:540px; margin-bottom:14px;">
+          <div class="field">
+            <label for="bookingStartMonthInput">Start Month (From)</label>
+            <input type="month" id="bookingStartMonthInput" name="bookingStartMonth" value="${esc(startMonth)}" />
+          </div>
+          <div class="field">
+            <label for="bookingEndMonthInput">End Month (To)</label>
+            <input type="month" id="bookingEndMonthInput" name="bookingEndMonth" value="${esc(endMonth)}" />
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button type="submit" class="btn btn-primary btn-sm">Save Booking Months</button>
+          ${
+            startMonth || endMonth
+              ? `<button type="button" class="btn btn-outline btn-sm" id="clearBookingWindowBtn">Clear Limit (Allow All Months)</button>`
+              : ""
+          }
+        </div>
+      </form>
+
       <div class="admin-card">
         <div class="admin-card-header">
           <h3>Block Studio Dates (Holidays / Closed Days)</h3>
@@ -1076,6 +1107,13 @@ window.RayaStudio = window.RayaStudio || {};
         return;
       }
 
+      if (target.id === "clearBookingWindowBtn") {
+        RS.state.settings.bookingStartMonth = "";
+        RS.state.settings.bookingEndMonth = "";
+        await saveConfigAndRefresh("Booking month limit cleared — all upcoming months open");
+        return;
+      }
+
       if (target.id === "addBlockedDateBtn") {
         const dt = document.getElementById("blockDateInput").value;
         if (!dt) return;
@@ -1301,6 +1339,25 @@ window.RayaStudio = window.RayaStudio || {};
         pkg.popular = form.querySelector('input[name="popular"]').checked;
 
         await saveConfigAndRefresh(`Saved package "${pkg.name}"`);
+        return;
+      }
+
+      if (form.id === "adminBookingWindowForm") {
+        const fd = new FormData(form);
+        const startM = String(fd.get("bookingStartMonth") || "").trim();
+        const endM = String(fd.get("bookingEndMonth") || "").trim();
+
+        if (startM && endM && endM < startM) {
+          RS.ui.showToast("End Month cannot be earlier than Start Month.");
+          return;
+        }
+
+        RS.state.settings.bookingStartMonth = startM;
+        RS.state.settings.bookingEndMonth = endM;
+        const label = RS.storage.getBookingWindowLabel("en");
+        await saveConfigAndRefresh(
+          label ? `Booking months saved: ${label}` : "Booking month limit cleared"
+        );
         return;
       }
 
