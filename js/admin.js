@@ -217,7 +217,7 @@ window.RayaStudio = window.RayaStudio || {};
           <h3>Studio Set Breakdown</h3>
           <button type="button" class="btn btn-outline btn-sm" data-jump-tab="designs">Manage Set Photos →</button>
         </div>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px;">
+        <div class="admin-breakdown-grid">
           <div style="padding:14px; border-radius:10px; background:var(--surface-soft); border:1px solid var(--border);">
             <span class="mini-label">${esc(d1 ? d1.code : "SET 01")}</span>
             <strong>${esc(d1 ? d1.name : "Design 1")}</strong>
@@ -496,7 +496,7 @@ window.RayaStudio = window.RayaStudio || {};
           <button type="button" class="btn btn-primary btn-sm" id="addNewPackageBtn">+ Add Package</button>
         </div>
 
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px;">
+        <div class="admin-packages-grid">
           ${RS.state.packages
             .map(
               (pkg, idx) => `
@@ -850,9 +850,7 @@ window.RayaStudio = window.RayaStudio || {};
     });
 
     // Exit / Logout / Topbar actions
-    document.getElementById("adminExitBtn")?.addEventListener("click", hideAdminOverlay);
-    document.getElementById("adminExitMobileBtn")?.addEventListener("click", hideAdminOverlay);
-    document.getElementById("adminLogoutBtn")?.addEventListener("click", () => {
+    const doAdminLogout = () => {
       if (useSheets()) {
         RS.sheets.signOutAdmin();
         RS.state.adminLoaded = false;
@@ -861,7 +859,11 @@ window.RayaStudio = window.RayaStudio || {};
       }
       hideAdminOverlay();
       RS.ui.showToast("Admin session locked");
-    });
+    };
+    document.getElementById("adminExitBtn")?.addEventListener("click", hideAdminOverlay);
+    document.getElementById("adminExitMobileBtn")?.addEventListener("click", hideAdminOverlay);
+    document.getElementById("adminLogoutBtn")?.addEventListener("click", doAdminLogout);
+    document.getElementById("adminLogoutMobileBtn")?.addEventListener("click", doAdminLogout);
     document.getElementById("adminQuickNewBookingBtn")?.addEventListener("click", () => openBookingEditor(null));
     document.getElementById("adminExportCsvBtn")?.addEventListener("click", () => {
       RS.storage.exportBookingsCSV();
